@@ -119,7 +119,7 @@ def lupa(o, polku, lista_pvm):
     y += 8
     d.text((X0, y), f"Lupa {o['nro']} · Poliisihallitus", font=f(600, 30), fill=MUTE)
     if o.get("iban"):
-        d.text((X0, y + 46), "Oikea tili: " + iban_fmt(o["iban"]), font=f(800, 30), fill=INK)
+        d.text((X0, y + 46), ("Tili: " + iban_fmt(o["iban"])) if len(o.get("ibans") or []) < 2 else f"{len(o['ibans'])} keräystiliä – katso sivulta", font=f(800, 30), fill=INK)
     alaosa(d, f"Tarkistettu poliisin listasta {lista_pvm}")
     tallenna(im, polku)
 

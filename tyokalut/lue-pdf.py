@@ -60,11 +60,11 @@ SANASTO = {w for w, n in _c.items() if len(w) >= 3 and n >= 2}
 SIVUNRO = re.compile(r"(\s*\b\d+\s*/\s*\d+)+\s*$")
 out = []
 for r in recs:
-    pank = " ".join(x[0] for x in r["pankki"]); ib = re.search(r"FI\d{2}\s?(?:\d\s?){14}", pank)
+    pank = " ".join(x[0] for x in r["pankki"]); ib = list(dict.fromkeys(x.replace(" ", "").replace("\n", "") for x in re.findall(r"FI\d{2}\s?(?:\d\s?){14}", pank)))
     v = join(r["voimassa"]); d = re.findall(r"\d\d\.\d\d\.\d{4}", v)
     out.append({"nro": join(r["nro"]), "alku": d[0] if d else "", "loppu": d[1] if len(d) > 1 else "",
                 "kayttotarkoitus": join(r["kayttotarkoitus"], tiukka=True), "viranomainen": join(r["viranomainen"]).replace("Poliisihallitu s", "Poliisihallitus"),
-                "iban": ib.group(0).replace(" ", "") if ib else "", "ytunnus": (re.search(r"\d{7}-\d", join(r["ytunnus"]).replace(" ", "")) or re.search(r".*", join(r["ytunnus"]).replace(" ", ""))).group(0),
+                "iban": ib[0] if ib else "", "ibans": ib, "ytunnus": (re.search(r"\d{7}-\d", join(r["ytunnus"]).replace(" ", "")) or re.search(r".*", join(r["ytunnus"]).replace(" ", ""))).group(0),
                 "yhteiso": SIVUNRO.sub("", join(r["yhteiso"])), "kotipaikka": SIVUNRO.sub("", join(r["kotipaikka"]))})
 print(len(out), "lupaa;", len({o["nro"] for o in out}), "uniikkia")
 print(Counter(o["viranomainen"] for o in out).most_common(4))
