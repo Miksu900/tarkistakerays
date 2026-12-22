@@ -229,7 +229,7 @@ OHJEET = """<section class="guide" aria-labelledby="ohje-h">
 
 COPYJS = ('<script>document.addEventListener("click",function(e){var b=e.target.closest(".copy");if(!b)return;'
           'var t=b.getAttribute("data-copy");function ok(){b.textContent="Kopioitu";setTimeout(function(){b.textContent="Kopioi"},1600)}'
-          'function fb(){var r=document.createRange();r.selectNodeContents(document.getElementById("iban"));var s=getSelection();s.removeAllRanges();s.addRange(r)}'
+          'function fb(){var r=document.createRange();r.selectNodeContents(b.previousElementSibling);var s=getSelection();s.removeAllRanges();s.addRange(r)}'
           'if(navigator.clipboard){navigator.clipboard.writeText(t).then(ok,fb)}else fb()});</script>')
 
 # ---- järjestösivut ----
@@ -244,10 +244,12 @@ for o in L:
     rivit = []
     rivit.append(f'<div class="fact"><dt>Keräysnumero</dt><dd class="mono">{esc(o["nro"])}</dd></div>')
     rivit.append(f'<div class="fact"><dt>Voimassa</dt><dd>{esc(o["alku"])} alkaen</dd></div>')
-    if o["iban"]:
-        rivit.append(f'<div class="fact wide tili"><dt>{ik("card", "dt-ico")}Oikea keräystili</dt><dd class="mono iban"><span id="iban">{esc(iban_fmt(o["iban"]))}</span>'
-                     f'<button type="button" class="copy" data-copy="{esc(o["iban"])}">Kopioi</button></dd>'
-                     '<p class="tili-ohje">Lahjoita vain tälle tilille. Jos sinulle annettiin eri tilinumero, älä maksa.</p></div>')
+    tilit = o.get("ibans") or ([o["iban"]] if o["iban"] else [])
+    if tilit:
+        dd = "".join(f'<dd class="mono iban"><span>{esc(iban_fmt(t))}</span>'
+                     f'<button type="button" class="copy" data-copy="{esc(t)}">Kopioi</button></dd>' for t in tilit)
+        rivit.append(f'<div class="fact wide tili"><dt>{ik("card", "dt-ico")}{"Keräystili" if len(tilit) == 1 else "Keräystilit"} (poliisin lista)</dt>{dd}'
+                     '<p class="tili-ohje">Jos sinulle annettiin muu tili, varmista se järjestöltä ennen maksamista.</p></div>')
     else:
         rivit.append('<div class="fact wide"><dt>Keräystili</dt><dd>Ei ilmoitettu poliisin listassa. Varmista tilinumero järjestöltä.</dd></div>')
     if re.fullmatch(r"\d{7}-\d", o["ytunnus"]):
@@ -269,12 +271,12 @@ for o in L:
 <dl class="facts">{''.join(rivit)}</dl>
 <section class="purpose"><h2>Mihin keräysvarat käytetään</h2>{kaytto_html(o["kayttotarkoitus"]) or "<p>Käyttötarkoitusta ei ole ilmoitettu listassa.</p>"}
 <p class="mute">Teksti on Poliisihallituksen listasta sellaisenaan.</p></section>
-<aside class="note"><b>Pyydettiinkö sinulta lahjoitusta tämän järjestön nimissä?</b> Vertaa annettua tilinumeroa yllä olevaan. Jos numero on eri, älä lahjoita, vaan ota yhteys järjestöön suoraan tai ilmoita poliisille.</aside>
+<aside class="note"><b>Pyydettiinkö sinulta lahjoitusta tämän järjestön nimissä?</b> Vertaa annettua tilinumeroa yllä oleviin. Jos numeroa ei ole listassa, älä maksa ennen kuin olet varmistanut sen järjestöltä suoraan. Epäilyttävästä keräyksestä voit ilmoittaa poliisille.</aside>
 </article>
 {muut}
 <p class="mute small">Onko tieto väärin tai vanhentunut? Ilmoita: <span class="mono">{YHTEYS}</span></p>"""
     jakoteksti = (f"✅ {nimi}: rahankeräyslupa on voimassa ({o['nro']})." +
-                  (f" Oikea keräystili: {iban_fmt(o['iban'])}." if o["iban"] else "") +
+                  (f" Keräystilit poliisin listalla: {', '.join(map(iban_fmt, tilit))}." if tilit else "") +
                   " Tarkista itse ennen kuin lahjoitat:")
     runko = runko.replace('<section class="purpose">', jaa_osio(jakoteksti, f"{SITE}/j/{o['slug']}/") + '\n<section class="purpose">', 1)
     jakokuvat.lupa(o, os.path.join(ROOT, "j", o["slug"], "jako.png"), LISTA_PVM)
@@ -307,7 +309,7 @@ kirjoita("/kunnat/", sivu("/kunnat/", "Rahankeräykset paikkakunnittain | Keräy
                           "Voimassa olevat rahankeräysluvat järjestön kotipaikkakunnan mukaan.", runko))
 
 # ---- hakuindeksi ----
-indeksi = [[o["nro"], o["yhteiso"], o["kotipaikka"], o["ytunnus"], o["iban"], o["slug"], o["alku"]] for o in uusimmat]
+indeksi = [[o["nro"], o["yhteiso"], o["kotipaikka"], o["ytunnus"], o["iban"], o["slug"], o["alku"], (o.get("ibans") or [])[1:]] for o in uusimmat]
 json.dump({"paivays": LISTA_PVM, "l": indeksi}, open(os.path.join(ROOT, "haku.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 # ---- etusivu ----
@@ -344,13 +346,13 @@ var OK=CHECK;
 function card(o){var a=el("a","item");a.href="/j/"+o[5]+"/";var b=el("span","ok-badge");b.title="Lupa voimassa";b.innerHTML=OK;a.appendChild(b);
  var x=el("span","item-txt");x.appendChild(el("h3","name",o[1]));
  var m=o[0]+" · voimassa "+o[6]+" alkaen"+(o[2]?" · "+o[2]:"");x.appendChild(el("span","meta",m));
- if(o[4]){x.appendChild(el("span","meta mono","Tili "+ibanF(o[4])))}a.appendChild(x);return a}
+ if(o[4]){[o[4]].concat(o[7]||[]).forEach(function(t){x.appendChild(el("span","meta mono","Tili "+ibanF(t)))})}a.appendChild(x);return a}
 function more(){var b=document.getElementById("more");if(b)b.remove();hits.slice(shown,shown+20).forEach(function(o){out.appendChild(card(o))});shown+=20;
  if(shown<hits.length){var x=el("button","more","Näytä lisää ("+(hits.length-shown)+")");x.id="more";x.type="button";x.onclick=more;out.appendChild(x)}}
 function run(){var raw=q.value.trim(),f=fold(raw),ib=raw.toUpperCase().replace(/\\s+/g,"");out.innerHTML="";shown=0;
  try{history.replaceState(null,"",raw?"#"+encodeURIComponent(raw).replace(/%20/g,"_"):location.pathname)}catch(e){}
  if(!f){cnt.textContent=L.length.toLocaleString("fi-FI")+" voimassa olevaa lupaa. Aloita kirjoittamalla hakuun.";return}
- if(/^FI\\d{4,}/.test(ib))hits=L.filter(function(o){return o[4]&&o[4].indexOf(ib)===0});
+ if(/^FI\\d{4,}/.test(ib))hits=L.filter(function(o){return[o[4]].concat(o[7]||[]).some(function(t){return t&&t.indexOf(ib)===0})});
  else hits=L.filter(function(o){return o._s.indexOf(f)>-1}).sort(function(a,b){return(b._n.indexOf(f)===0)-(a._n.indexOf(f)===0)||a[1].localeCompare(b[1],"fi")});
  if(!hits.length){cnt.textContent="";var n=el("div","status warn");n.appendChild(el("span","dot"));var d=el("div");d.appendChild(el("b","","Voimassa olevaa lupaa ei löytynyt"));
   d.appendChild(el("span","","Haulla ”"+raw+"” ei löytynyt Poliisihallituksen myöntämää rahankeräyslupaa. Tarkista kirjoitusasu. Kyse voi olla myös pienkeräyksestä, joita ei ole tällä listalla: pyydä järjestäjältä pienkeräysnumero. Jos tilinumero ei täsmää minkään luvan kanssa, älä lahjoita ennen kuin asia on selvä."));
